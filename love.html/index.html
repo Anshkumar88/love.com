@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Heart with I Love You Effect</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: radial-gradient(ellipse at center, #ffe6ec 0%, #ffd6e0 100%);
+        }
+        canvas { display: block; filter: drop-shadow(0 0 60px #ffb3b3); }
+        #message { 
+            position: absolute; 
+            top: 20px; 
+            left: 50%; 
+            transform: translateX(-50%); 
+            color: white; 
+            font-family: 'Arial', sans-serif; 
+            font-size: 24px; 
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.8); 
+            display: none; 
+        }
+    </style>
+</head>
+<body>
+    <!-- Remove old message div, use 3D text instead -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/jsm/loaders/FontLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/jsm/geometries/TextGeometry.js"></script>
+    <script>
+        // Scene setup
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Camera position
+        camera.position.set(0, 0, 5);
+
+        // Orbit controls for interaction
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+        scene.add(ambientLight);
+        const pointLight = new THREE.PointLight(0xffffff, 1, 100);
+        pointLight.position.set(5, 5, 5);
+        scene.add(pointLight);
+
+        // Starry background
+        const starGeometry = new THREE.BufferGeometry();
+        const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.02 });
+        const starVertices = [];
+        for (let i = 0; i < 10000; i++) {
+            const x = (Math.random() - 0.5) * 2000;
+            const y = (Math.random() - 0.5) * 2000;
+            const z = (Math.random() - 0.5) * 2000;
+            starVertices.push(x, y, z);
+        }
+        starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
+        const stars = new THREE.Points(starGeometry, starMaterial);
+        scene.add(stars);
+
+        // Create heart shape
+        const heartShape = new THREE.Shape();
+        const x = -0.5, y = -0.5;
+        heartShape.moveTo(x + 0.5, y + 0.5);
+        heartShape.bezierCurveTo(x + 0.5, y + 0.5, x + 0.4, y, x, y);
+        heartShape.bezierCurveTo(x - 0.6, y, x - 0.6, y + 0.7, x - 0.6, y + 0.7);
+        heartShape.bezierCurveTo(x - 0.6, y + 1.1, x - 0.3, y + 1.4, x + 0.5, y + 1.8);
+        heartShape.bezierCurveTo(x + 1.3, y + 1.4, x + 1.6, y + 1.1, x + 1.6, y + 0.7);
+        heartShape.bezierCurveTo(x + 1.6, y + 0.7, x + 1.6, y, x + 1, y);
+        heartShape.bezierCurveTo(x + 0.7, y, x + 0.5, y + 0.5, x + 0.5, y + 0.5);
+
+        // Extrude heart shape to 3D
+        const extrudeSettings = { depth: 0.4, bevelEnabled: true, bevelSegments: 2, steps: 2, bevelSize: 0.1, bevelThickness: 0.1 };
+        // Split heart shape into left and right
+        const leftShape = heartShape.clone();
+        const rightShape = heartShape.clone();
+        // Clip left and right shapes
+        leftShape.curves = leftShape.curves.filter(c => c.v1.x <= 0.5);
+        rightShape.curves = rightShape.curves.filter(c => c.v1.x >= 0.5);
+        // Create geometries
+        const leftGeometry = new THREE.ExtrudeGeometry(leftShape, extrudeSettings);
+        const rightGeometry = new THREE.ExtrudeGeometry(rightShape, extrudeSettings);
+        // Glassy, shiny heart material
+        const heartMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xff5a8d,
+            metalness: 0.5,
+            roughness: 0.18,
+            transmission: 0.5,
+            thickness: 0.4,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.12,
+            ior: 1.3,
+            reflectivity: 0.7,
+            side: THREE.DoubleSide
+        });
+        const leftHeart = new THREE.Mesh(leftGeometry, heartMaterial);
+        const rightHeart = new THREE.Mesh(rightGeometry, heartMaterial);
+        leftHeart.rotation.x = Math.PI;
+        rightHeart.rotation.x = Math.PI;
+        scene.add(leftHeart);
+        scene.add(rightHeart);
+        // For animation
+        let heartOpened = false;
+
+        // 3D Text setup (hidden initially)
+        let textMesh = null;
+        let textVisible = false;
+        const loader = new THREE.FontLoader();
+        loader.load('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/fonts/helvetiker_bold.typeface.json', function(font) {
+            const textGeometry = new THREE.TextGeometry('I Love You chandani', {
+                font: font,
+                size: 0.35,
+                height: 0.11,
+                curveSegments: 12,
+                bevelEnabled: true,
+                bevelThickness: 0.025,
+                bevelSize: 0.012,
+                bevelOffset: 0,
+                bevelSegments: 6
+            });
+            // Center geometry
+            textGeometry.computeBoundingBox();
+            const centerOffsetX = -0.5 * (textGeometry.boundingBox.max.x - textGeometry.boundingBox.min.x);
+            textGeometry.translate(centerOffsetX, 0, 0);
+            // Golden glowing text
+            const textMaterial = new THREE.MeshPhysicalMaterial({
+                color: 0xffd700,
+                metalness: 0.8,
+                roughness: 0.13,
+                clearcoat: 1.0,
+                emissive: 0xffe066,
+                emissiveIntensity: 0.8,
+                reflectivity: 1.0
+            });
+            textMesh = new THREE.Mesh(textGeometry, textMaterial);
+            textMesh.position.set(0, 1, 0.25);
+            textMesh.visible = false;
+            // Add soft glow (less opacity, less scale)
+            const glowMaterial = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.12 });
+            const glowMesh = new THREE.Mesh(textGeometry.clone(), glowMaterial);
+            glowMesh.scale.multiplyScalar(1.04);
+            glowMesh.position.copy(textMesh.position);
+            glowMesh.visible = false;
+            textMesh.glowMesh = glowMesh;
+            scene.add(textMesh);
+            scene.add(glowMesh);
+        });
+
+        // Particle system for "I Love You" effect
+        const particles = [];
+        const particleGeometry = new THREE.BufferGeometry();
+        const particleMaterial = new THREE.PointsMaterial({ 
+            color: 0xffff00, 
+            size: 0.09, 
+            transparent: true, 
+            opacity: 1.0, 
+            blending: THREE.AdditiveBlending 
+        });
+        const particlePositions = [];
+        const particleVelocities = [];
+        const particleLifetimes = [];
+
+        // Function to create particles forming "I Love You"
+        function createTextParticles() {
+            const text = "I Love You chandani";
+            const points = [];
+            const step = 0.1;
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                const xOffset = i * 0.3 - 1.2;
+                for (let x = 0; x < 5; x++) {
+                    for (let y = 0; y < 5; y++) {
+                        if (Math.random() > 0.5) {
+                            points.push(xOffset + x * step - 0.2, y * step - 0.2, 0);
+                            particleVelocities.push(
+                                (Math.random() - 0.5) * 0.02,
+                                (Math.random() - 0.5) * 0.02,
+                                (Math.random() - 0.5) * 0.02
+                            );
+                            particleLifetimes.push(Math.random() * 2 + 1);
+                        }
+                    }
+                }
+            }
+            particleGeometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+            const particleSystem = new THREE.Points(particleGeometry, particleMaterial);
+            particleSystem.visible = false;
+            scene.add(particleSystem);
+            particles.push({ system: particleSystem, velocities: particleVelocities, lifetimes: particleLifetimes, positions: points });
+        }
+
+        createTextParticles();
+
+        // Raycaster for detecting heart click/touch
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function onMouseClick(event) {
+            event.preventDefault();
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            // Check intersection with both halves
+            const intersects = raycaster.intersectObjects([leftHeart, rightHeart]);
+            if (intersects.length > 0 && !heartOpened) {
+                heartOpened = true;
+                // Animate hearts opening like a book (Y axis rotation)
+                let t = 0;
+                function openHearts() {
+                    if (t < 1) {
+                        t += 0.018;
+                        leftHeart.rotation.y = Math.PI + t * (Math.PI / 2); // -90deg
+                        rightHeart.rotation.y = Math.PI - t * (Math.PI / 2); // +90deg
+                        leftHeart.position.x = -t * 0.25;
+                        rightHeart.position.x = t * 0.25;
+                        requestAnimationFrame(openHearts);
+                    } else {
+                        // Show 3D text after open
+                        if (textMesh) {
+                            textMesh.visible = true;
+                            textVisible = true;
+                            textMesh.position.y = 0.2;
+                            if (textMesh.glowMesh) textMesh.glowMesh.visible = true;
+                        }
+                        // Animate text rising up and glowing
+                        let textT = 0;
+                        function animateText() {
+                            if (textMesh && textT < 1) {
+                                textT += 0.018;
+                                textMesh.position.y = 0.2 + textT * 0.8;
+                                if (textMesh.glowMesh) textMesh.glowMesh.position.y = textMesh.position.y;
+                                requestAnimationFrame(animateText);
+                            }
+                        }
+                        animateText();
+                        // Show particles
+                        particles.forEach(p => {
+                            p.system.visible = true;
+                            p.lifetimes = p.lifetimes.map(() => Math.random() * 2 + 1);
+                        });
+                    }
+                }
+                openHearts();
+            }
+        }
+
+        window.addEventListener('click', onMouseClick);
+        window.addEventListener('touchstart', (event) => {
+            const touch = event.touches[0];
+            const mouseEvent = new MouseEvent('click', {
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+            onMouseClick(mouseEvent);
+        });
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+
+            // Animate particles
+            particles.forEach(p => {
+                if (p.system.visible) {
+                    const positions = p.positions;
+                    for (let i = 0; i < positions.length; i += 3) {
+                        if (p.lifetimes[i / 3] > 0) {
+                            positions[i] += p.velocities[i];
+                            positions[i + 1] += p.velocities[i + 1];
+                            positions[i + 2] += p.velocities[i + 2];
+                            p.lifetimes[i / 3] -= 0.016;
+                        } else {
+                            p.system.visible = false;
+                        }
+                    }
+                    p.system.geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                }
+            });
+
+            // Rotate hearts gently only if not opened
+            if (!heartOpened) {
+                leftHeart.rotation.y += 0.01;
+                rightHeart.rotation.y += 0.01;
+            }
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
